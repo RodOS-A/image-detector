@@ -15,6 +15,35 @@ from ultralytics import YOLO
 
 MODEL_NAME = "yolov8n.pt"
 
+# ══════════════════════════════════════════════════════════════════════════════
+#  CALIBRACIÓN — ajustá estos valores según tu PC, cámara y distancia de uso
+# ══════════════════════════════════════════════════════════════════════════════
+
+# Longitud focal de tu cámara en píxeles.
+# Calculala con tools/calibrate_camera.py o usá la aproximación automática (None).
+# Ejemplo: FOCAL_PX = 615.0
+FOCAL_PX: float | None = None
+
+# Campo de visión horizontal de tu cámara en grados.
+# Usado solo si FOCAL_PX = None. Webcam estándar ≈ 60-70°. RPi Camera ≈ 62°.
+CAMERA_FOV_DEG: float = 65.0
+
+# Ancho real del objeto de referencia en cm (para estimar distancia).
+# Cambialo según el objeto que más uses. Celular ≈ 7.5, botella ≈ 7, taza ≈ 9.
+OBJECT_REAL_WIDTH_CM: float = 7.5
+
+# Umbral de confianza mínima para mostrar una detección (0.0 a 1.0).
+# Subilo si hay muchos falsos positivos. Bajalo si no detecta bien.
+CONF_THRESHOLD: float = 0.4
+
+# Densidad de la grilla en píxeles. Más chico = más líneas.
+GRID_STEP: int = 80
+
+# Transparencia de la grilla (0.0 = invisible, 1.0 = sólida).
+GRID_ALPHA: float = 0.18
+
+# ══════════════════════════════════════════════════════════════════════════════
+
 # ── Curated everyday COCO objects ────────────────────────────────────────────
 OBJECTS = {
     "Personas y animales": [
@@ -47,10 +76,7 @@ for items in OBJECTS.values():
 
 # ─────────────────────────────────────────────────────────────────────────────
 
-GRID_ALPHA  = 0.18
-GRID_STEP   = 80
-BOX_COLOR   = (0, 200, 255)
-PHONE_CM    = 7.5   # approximate real width for distance estimate
+BOX_COLOR = (0, 200, 255)
 
 
 def print_menu() -> int:
@@ -81,12 +107,14 @@ def print_menu() -> int:
             print("  Ingresá un número.")
 
 
-def estimate_focal(frame_w: int, fov_deg: float = 62.0) -> float:
-    return (frame_w / 2) / np.tan(np.radians(fov_deg / 2))
+def estimate_focal(frame_w: int) -> float:
+    if FOCAL_PX is not None:
+        return FOCAL_PX
+    return (frame_w / 2) / np.tan(np.radians(CAMERA_FOV_DEG / 2))
 
 
-def real_distance(bbox_w_px: float, focal_px: float, real_cm: float = PHONE_CM) -> float:
-    return (real_cm * focal_px) / bbox_w_px if bbox_w_px > 0 else 0.0
+def real_distance(bbox_w_px: float, focal_px: float) -> float:
+    return (OBJECT_REAL_WIDTH_CM * focal_px) / bbox_w_px if bbox_w_px > 0 else 0.0
 
 
 def draw_grid(frame: np.ndarray) -> None:
@@ -134,7 +162,7 @@ def draw_hud(frame, target: str, obj_idx: int, total: int, fps: float, count: in
                 cv2.FONT_HERSHEY_SIMPLEX, 0.5, (200, 200, 200), 1)
 
 
-def run(source, conf_threshold: float, start_idx: int):
+def run(source, conf_threshold: float = CONF_THRESHOLD, start_idx: int = 0):
     model  = YOLO(MODEL_NAME)
     cap    = cv2.VideoCapture(source)
     if not cap.isOpened():
@@ -163,7 +191,7 @@ def run(source, conf_threshold: float, start_idx: int):
         # ─────────────────────────────────────────────────────────────────────
 
         target = FLAT_LIST[obj_idx]
-        results = model(frame, conf=conf_threshold, verbose=False)[0]
+        results = model(frame, conf=CONF_THRESHOLD, verbose=False)[0]
 
         draw_grid(frame)
 
